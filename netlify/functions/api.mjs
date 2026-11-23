@@ -104,7 +104,7 @@ function applyMultiDay(m, b) {
 }
 const publicGroup = (m, count, names) => ({
   id: m.id, name: m.name, mode: m.mode, budget: m.budget, date: m.date, note: m.note,
-  drawn: !!m.drawnAt, count, names,
+  drawn: !!m.drawnAt, count, names, crossGender: !!m.crossGender,
   multiDay: !!m.multiDay, startDate: m.startDate || "", endDate: m.endDate || "", workdaysOnly: !!m.workdaysOnly,
   dailyBudget: m.dailyBudget || 0, themes: m.themes || DEFAULT_THEMES, days: dayList(m), revealed: !!m.revealedAt,
 });
@@ -114,9 +114,16 @@ const cleanWish = (w = {}) => ({
   })).filter((i) => i.text),
   likes: clean(w.likes, 300), dislikes: clean(w.dislikes, 300), size: clean(w.size, 100),
 });
-async function newParticipant(s, gid, { name, dept, wish, pin }, byAdmin = false) {
+/* Хүйс: "m" эрэгтэй, "f" эмэгтэй, "" тодорхойгүй. Excel-ээс хуулсан үгийг ч таньна. */
+function cleanGender(g) {
+  const v = String(g || "").trim().toLowerCase();
+  if (["m", "male", "man", "эр", "эрэгтэй", "э", "👨"].includes(v)) return "m";
+  if (["f", "female", "woman", "эм", "эмэгтэй", "👩"].includes(v)) return "f";
+  return "";
+}
+async function newParticipant(s, gid, { name, dept, wish, pin, gender }, byAdmin = false) {
   const p = {
-    id: rid(8), token: rid(16), name: clean(name, 40), dept: clean(dept, 40), byAdmin,
+    id: rid(8), token: rid(16), name: clean(name, 40), dept: clean(dept, 40), gender: cleanGender(gender), byAdmin,
     wish: cleanWish(wish), joinedAt: Date.now(), assignedTo: null, seenAt: null, gave: {}, guess: null,
   };
   if (!p.name) throw new Error("Нэрээ бичнэ үү");
@@ -155,17 +162,15 @@ const ownerOk = (b) => process.env.ADMIN_PIN && String(b.pin || "") === process.
 
 /* Сугалаа: хүн бүр нэг хүнд бэлэг өгч, нэг хүнээс авна. Өөрийгөө, хориглосон хосыг,
    (сонгосон бол) нэг хэлтсийнхнийг сугалахгүй. Санамсаргүй сэлгэлтийг олон удаа оролдоно. */
-function draw(people, exclusions, sameDeptBlocked) {
+function draw(people, exclusions, sameDeptBlocked, crossGender) {
   const blocked = new Set();
   for (const [a, b] of exclusions) { blocked.add(a + ">" + b); blocked.add(b + ">" + a); }
   const ok = (g, r) => g.id !== r.id && !blocked.has(g.id + ">" + r.id) &&
     !(sameDeptBlocked && g.dept && r.dept && g.dept.toLowerCase() === r.dept.toLowerCase());
+  const rnd = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   for (let attempt = 0; attempt < 5000; attempt++) {
-    const order = [...people];
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
-      [order[i], order[j]] = [order[j], order[i]];
-    }
+    const order = crossGender ? genderCycle(people, rnd, shuffle) : shuffle([...people]);
     // Нэг том тойрог: order[i] → order[i+1] (хоёр хүн бие биеэ сугалахаас сэргийлнэ)
     let good = true;
     for (let i = 0; i < order.length; i++) {
@@ -174,6 +179,22 @@ function draw(people, exclusions, sameDeptBlocked) {
     if (good) return order.map((g, i) => [g, order[(i + 1) % order.length]]);
   }
   return null;
+}
+
+/* Эсрэг хүйсийн сугалаа: тойргийг эрэгтэй, эмэгтэй ээлжлэн байрлуулна. Тоо тэнцүү бол хүн бүр
+   эсрэг хүйсээ сугална. Тэнцүү биш бол олонх талын илүү гарсан хүмүүс (|Э−Эм| хүн) л өөрийн
+   хүйсийнхнийг сугална — үүнээс цөөн байх боломжгүй. */
+function genderCycle(people, rnd, shuffle) {
+  const men = shuffle(people.filter((p) => p.gender === "m"));
+  const women = shuffle(people.filter((p) => p.gender === "f"));
+  const [big, small] = men.length >= women.length ? [men, women] : [women, men];
+  // big-ийг small.length бүлэгт (бүр нь ≥1) санамсаргүй хуваана
+  const n = small.length, cuts = new Set();
+  while (cuts.size < n - 1) cuts.add(1 + rnd(big.length - 1));
+  const idx = [0, ...[...cuts].sort((a, b) => a - b), big.length];
+  const order = [];
+  for (let k = 0; k < n; k++) { order.push(...big.slice(idx[k], idx[k + 1])); order.push(small[k]); }
+  return order;
 }
 
 
@@ -229,7 +250,7 @@ export default async (req) => {
           mode: b.mode === "company" ? "company" : "friends",
           budget: Math.max(0, Math.min(10000000, Number(b.budget) || 0)),
           date: clean(b.date, 20), note: clean(b.note, 300),
-          sameDeptBlocked: !!b.sameDeptBlocked, exclusions: [],
+          sameDeptBlocked: !!b.sameDeptBlocked, crossGender: !!b.crossGender, exclusions: [],
           createdAt: Date.now(), drawnAt: null, revealedAt: null,
         };
         applyMultiDay(meta, b);
@@ -237,7 +258,8 @@ export default async (req) => {
         await s.setJSON(`g/${meta.id}/meta`, meta);
         let me = null;
         if (b.joinAsMember && clean(b.organizerName, 40)) {
-          me = await newParticipant(s, meta.id, { name: b.organizerName, dept: b.organizerDept, pin: adminPin });
+          if (meta.crossGender && !cleanGender(b.organizerGender)) return fail("Хүйсээ сонгоно уу");
+          me = await newParticipant(s, meta.id, { name: b.organizerName, dept: b.organizerDept, gender: b.organizerGender, pin: adminPin });
         }
         return json({ gid: meta.id, adminKey: meta.adminKey, token: me?.token || null });
       }
@@ -258,6 +280,7 @@ export default async (req) => {
         if (ps.length >= 300) return fail("Бүлэг дүүрсэн байна");
         const nm = clean(b.name, 40).toLowerCase();
         if (ps.some((p) => p.name.toLowerCase() === nm)) return fail("Ийм нэртэй хүн аль хэдийн нэгдсэн байна. Овгийн эхний үсгээ нэмээрэй.");
+        if (m.crossGender && !cleanGender(b.gender)) return fail("Хүйсээ сонгоно уу");
         const p = await newParticipant(s, gid, b);
         return json({ token: p.token });
       }
@@ -380,7 +403,8 @@ export default async (req) => {
       case "draw":
       case "undraw":
       case "reveal":
-      case "unreveal": {
+      case "unreveal":
+      case "setGender": {
         const m = await getMeta(s, gid);
         if (!m || !b.adminKey || b.adminKey !== m.adminKey) return fail("Админ линк буруу байна", 403);
         let ps = await listParticipants(s, gid);
@@ -390,10 +414,13 @@ export default async (req) => {
           const lines = String(b.text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 300);
           const existing = new Set(ps.map((p) => p.name.toLowerCase()));
           for (const line of lines) {
-            const [name, dept] = line.split(/\t|,|;/).map((x) => x.trim());
+            const [name, ...rest] = line.split(/\t|,|;/).map((x) => x.trim());
             if (!name || existing.has(name.toLowerCase())) continue;
             existing.add(name.toLowerCase());
-            await newParticipant(s, gid, { name, dept }, true);
+            // Хүйсийг аль ч баганаас таньна, бусад нь хэлтэс
+            const gender = rest.map(cleanGender).find(Boolean) || "";
+            const dept = rest.find((x) => x && !cleanGender(x)) || "";
+            await newParticipant(s, gid, { name, dept, gender }, true);
           }
           ps = await listParticipants(s, gid);
         }
@@ -405,12 +432,18 @@ export default async (req) => {
           await s.setJSON(`g/${gid}/meta`, m);
           ps = ps.filter((x) => x.id !== b.pid);
         }
+        if (b.action === "setGender") {
+          if (m.drawnAt) return fail("Сугалааны дараа өөрчлөх боломжгүй");
+          const p = ps.find((x) => x.id === b.pid);
+          if (p) { p.gender = cleanGender(b.gender); await s.setJSON(`g/${gid}/p/${p.token}`, p); }
+        }
         if (b.action === "settings") {
           if (b.name !== undefined) m.name = clean(b.name, 60) || m.name;
           if (b.budget !== undefined) m.budget = Math.max(0, Number(b.budget) || 0);
           if (b.date !== undefined) m.date = clean(b.date, 20);
           if (b.note !== undefined) m.note = clean(b.note, 300);
           if (b.sameDeptBlocked !== undefined) m.sameDeptBlocked = !!b.sameDeptBlocked;
+          if (b.crossGender !== undefined) m.crossGender = !!b.crossGender;
           applyMultiDay(m, b);
           if (Array.isArray(b.exclusions)) {
             const ids = new Set(ps.map((p) => p.id));
@@ -421,7 +454,12 @@ export default async (req) => {
         if (b.action === "draw") {
           if (m.drawnAt) return fail("Сугалаа аль хэдийн татагдсан");
           if (ps.length < 3) return fail("Дор хаяж 3 хүн хэрэгтэй");
-          const pairs = draw(ps, m.exclusions, m.sameDeptBlocked);
+          if (m.crossGender) {
+            const none = ps.filter((p) => !p.gender);
+            if (none.length) return fail(`Эсрэг хүйсийн сугалаанд бүх хүний хүйс хэрэгтэй. Хүйс тодорхойгүй: ${none.slice(0, 5).map((p) => p.name).join(", ")}${none.length > 5 ? ` гэх мэт ${none.length} хүн` : ""}`);
+            if (!ps.some((p) => p.gender === "m") || !ps.some((p) => p.gender === "f")) return fail("Эсрэг хүйсийн сугалаанд эрэгтэй, эмэгтэй хоёулаа байх ёстой");
+          }
+          const pairs = draw(ps, m.exclusions, m.sameDeptBlocked, m.crossGender);
           if (!pairs) return fail("Хориглолт хэт олон байгаа тул сугалаа таарсангүй. Хэлтсийн хориглолтыг эсвэл зарим хосыг хасаад дахин оролдоно уу.");
           await Promise.all(pairs.map(([g, r]) => s.setJSON(`g/${gid}/p/${g.token}`, { ...g, assignedTo: r.id, seenAt: null })));
           m.drawnAt = Date.now();
@@ -447,7 +485,7 @@ export default async (req) => {
         return json({
           group: { ...publicGroup(m, ps.length, []), sameDeptBlocked: m.sameDeptBlocked, exclusions: m.exclusions },
           participants: ps.map((p) => ({
-            id: p.id, name: p.name, dept: p.dept,
+            id: p.id, name: p.name, dept: p.dept, gender: p.gender || "",
             // Өөрөө нэгдсэн хүний линкийг админд харуулахгүй (нууцлал). Админ нэмсэн хүний линкийг тарааж өгөх ёстой тул харуулна.
             token: p.byAdmin ? p.token : null,
             hasWish: !!(p.wish?.items?.length || p.wish?.likes), seen: !!p.seenAt,

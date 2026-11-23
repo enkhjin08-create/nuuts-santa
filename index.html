@@ -81,6 +81,9 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .chk{display:flex;gap:10px;align-items:flex-start;font-weight:600;font-size:15px;margin-top:12px;cursor:pointer}
 .chk input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--red)}
 .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;background:#f1e7da;color:var(--muted)}
+.gseg{display:flex;gap:6px;margin-top:4px}.gseg button{flex:1;border:2px solid #eadccb;background:#fff;border-radius:12px;padding:10px;font:700 15px Nunito,system-ui,sans-serif;cursor:pointer;color:var(--muted)}
+.gseg button.on{border-color:var(--red);color:var(--red);background:#fff5f3}
+.gx{border:1px solid #eadccb;background:#fff;border-radius:8px;padding:3px 7px;font-size:14px;cursor:pointer;opacity:.45}.gx.on{opacity:1;border-color:var(--red);background:#fff5f3}
 .pill.ok{background:var(--green-l);color:var(--green)} .pill.red{background:var(--pink);color:var(--red-d)}
 .hero{text-align:center;padding:26px 6px 10px}
 .hero .big{font-size:64px;line-height:1}
@@ -491,8 +494,10 @@ function pageHome() {
     </div>
     <label>Нэмэлт мэдээлэл <span class="muted">(заавал биш)</span></label>
     <input id="note" placeholder="Жишээ: 12/27-нд оффис дээр, 18:00 цагт" maxlength="300">
+    <label class="chk"><input type="checkbox" id="cross"> <span>👫 <b>Эсрэг хүйсээ сугална</b><br><span class="small muted">Эрэгтэй нь эмэгтэйд, эмэгтэй нь эрэгтэйд бэлэг өгнө. Нэгдэхдээ хүн бүр хүйсээ сонгоно.</span></span></label>
     <label class="chk"><input type="checkbox" id="joinMe" checked> Би өөрөө ч бас оролцоно</label>
-    <div id="orgBox"><label>Таны нэр</label><input id="orgName" maxlength="40" placeholder="Нэр"></div>
+    <div id="orgBox"><label>Таны нэр</label><input id="orgName" maxlength="40" placeholder="Нэр">
+      <div id="orgGBox" class="hide"><label>Таны хүйс</label><div id="orgG"></div></div></div>
     <div id="deptBox" class="hide">
       <label class="chk"><input type="checkbox" id="sameDept"> Нэг хэлтсийнхэн бие биеэ сугалахгүй</label>
       <p class="small muted">Байгууллагын горимд ажилчдын нэрсийг Excel-ээс хуулж нэг дор оруулах боломжтой.</p>
@@ -519,6 +524,8 @@ function pageHome() {
   // Ил болох өдрийг хоосон бол жижиг бэлгийн дуусах өдрөөр автоматаар бөглөнө
   $('#endDate').onchange = e => { if ($('#multi').checked && !$('#date').value) $('#date').value = e.target.value; };
   $('#joinMe').onchange = e => $('#orgBox').classList.toggle('hide', !e.target.checked);
+  const orgG = genderPicker($('#orgG'));
+  $('#cross').onchange = e => $('#orgGBox').classList.toggle('hide', !e.target.checked);
   $('#multi').onchange = e => {
     const on = e.target.checked;
     $('#multiBox').classList.toggle('hide', !on);
@@ -529,12 +536,14 @@ function pageHome() {
     const btn = $('#create'); $('#err').textContent = '';
     const joinAsMember = $('#joinMe').checked;
     if (joinAsMember && !$('#orgName').value.trim()) { $('#err').textContent = 'Нэрээ бичнэ үү'; return; }
+    if (joinAsMember && $('#cross').checked && !orgG.value()) { $('#err').textContent = 'Хүйсээ сонгоно уу'; return; }
     if (!/^\d{4,8}$/.test($('#adminPin').value)) { $('#err').textContent = 'Админ PIN 4–8 оронтой тоо байна'; return; }
     btn.disabled = true;
     try {
       const d = await api('create', {
         name: $('#name').value, mode, budget: $('#budget').value, date: $('#date').value || ($('#multi').checked ? $('#endDate').value : ''), note: $('#note').value,
         sameDeptBlocked: $('#sameDept').checked, joinAsMember, organizerName: $('#orgName').value, adminPin: $('#adminPin').value,
+        crossGender: $('#cross').checked, organizerGender: orgG.value(),
         multiDay: $('#multi').checked, startDate: $('#startDate').value, endDate: $('#endDate').value,
         dailyBudget: $('#dailyBudget').value, workdaysOnly: $('#workdays').checked,
       });
@@ -607,6 +616,7 @@ async function pageJoin(gid) {
     <h2>Нэгдэх</h2>
     <label>Таны нэр</label><input id="jname" maxlength="40" placeholder="Бусад таныг таних нэр">
     ${g.mode === 'company' ? `<label>Хэлтэс <span class="muted">(заавал биш)</span></label><input id="jdept" maxlength="40">` : ''}
+    ${g.crossGender ? `<label>Хүйс <span class="muted">(энэ бүлэгт эсрэг хүйсээ сугална)</span></label><div id="jg"></div>` : ''}
     <div id="wishEd"></div>
     <label>🔑 Сэргээх PIN <span class="muted">(4–8 оронтой тоо)</span></label>
     <input id="jpin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Линкээ алдвал нэр + PIN-ээр сэргээнэ">
@@ -617,11 +627,13 @@ async function pageJoin(gid) {
   ${g.names.length ? `<div class="card"><h3>Нэгдсэн хүмүүс</h3><div class="names">${g.names.map(n => `<span>${esc(n)}</span>`).join('')}</div></div>` : ''}`;
   if (g.drawn) return;
   const ed = wishEditor($('#wishEd'), {}, g.budget);
+  const jg = g.crossGender ? genderPicker($('#jg')) : null;
   $('#join').onclick = async () => {
+    if (jg && !jg.value()) { $('#err').textContent = 'Хүйсээ сонгоно уу'; return; }
     if (!/^\d{4,8}$/.test($('#jpin').value)) { $('#err').textContent = 'Сэргээх PIN 4–8 оронтой тоо байна'; return; }
     const btn = $('#join'); btn.disabled = true; $('#err').textContent = '';
     try {
-      const d = await api('join', { gid, name: $('#jname').value, dept: $('#jdept')?.value, wish: ed.value(), pin: $('#jpin').value });
+      const d = await api('join', { gid, name: $('#jname').value, dept: $('#jdept')?.value, gender: jg?.value() || '', wish: ed.value(), pin: $('#jpin').value });
       remember({ gid, role: 'me', key: d.token, name: g.name });
       location.hash = `#/me/${gid}/${d.token}/welcome`;
     } catch (e) { $('#err').textContent = e.message; btn.disabled = false; }
@@ -629,6 +641,15 @@ async function pageJoin(gid) {
 }
 
 /* ---------- Хүслийн жагсаалт засварлагч ---------- */
+/* Хүйс сонгох жижиг товчлуурууд */
+function genderPicker(el, value = '') {
+  el.innerHTML = `<div class="gseg"><button type="button" data-g="m">👨 Эрэгтэй</button><button type="button" data-g="f">👩 Эмэгтэй</button></div>`;
+  let v = value;
+  const paint = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.g === v));
+  el.onclick = e => { const b = e.target.closest('button'); if (b) { v = b.dataset.g; paint(); } };
+  paint();
+  return { value: () => v };
+}
 function wishEditor(el, wish = {}, budget = 0) {
   let items = [...(wish.items || [])];
   if (!items.length) items = [{ text: '' }];
@@ -907,7 +928,9 @@ async function pageAdmin(gid, key, flag) {
     <div class="card">
       <h2>👥 Оролцогчид (${ps.length})</h2>
       ${ps.length ? `<ul class="list">${ps.map(p => `<li>
-        <span class="grow"><b>${esc(p.name)}</b>${p.dept ? ` <span class="small muted">· ${esc(p.dept)}</span>` : ''}<br>
+        <span class="grow"><b>${esc(p.name)}</b>${p.dept ? ` <span class="small muted">· ${esc(p.dept)}</span>` : ''}
+          ${g.crossGender ? (g.drawn ? ` <span class="small">${p.gender === 'm' ? '👨' : p.gender === 'f' ? '👩' : ''}</span>`
+            : ` <button class="gx ${p.gender === 'm' ? 'on' : ''}" data-gp="${p.id}" data-g="m" title="Эрэгтэй">👨</button><button class="gx ${p.gender === 'f' ? 'on' : ''}" data-gp="${p.id}" data-g="f" title="Эмэгтэй">👩</button>${p.gender ? '' : ' <span class="pill red">Хүйс?</span>'}`) : ''}<br>
           ${p.hasWish ? '<span class="pill ok">Хүсэл бичсэн</span>' : '<span class="pill">Хүсэлгүй</span>'}
           ${g.drawn ? (p.seen ? ' <span class="pill ok">Харсан ✓</span>' : ' <span class="pill red">Хараагүй</span>') : ''}
           ${multiLive ? (p.gaveToday ? ' <span class="pill ok">Өнөөдөр өгсөн 🎁</span>' : ' <span class="pill red">Өнөөдөр өгөөгүй</span>') : ''}
@@ -921,7 +944,7 @@ async function pageAdmin(gid, key, flag) {
     ${!g.drawn ? `
     <div class="card">
       <h2>📋 Нэрсийг нэг дор нэмэх</h2>
-      <p class="small muted">Мөр бүрт нэг хүн. Хэлтэстэй бол таслалаар зааглана: <i>Болд, Маркетинг</i>. Excel-ээс 2 баганыг шууд хуулж болно.</p>
+      <p class="small muted">Мөр бүрт нэг хүн. Хэлтэстэй бол таслалаар зааглана: <i>Болд, Маркетинг</i>. Excel-ээс 2 баганыг шууд хуулж болно.${g.crossGender ? ' Хүйсийг нэмж бичиж болно: <i>Болд, Маркетинг, эр</i> · <i>Сараа, эм</i>' : ''}</p>
       <textarea id="bulk" placeholder="Болд, Маркетинг&#10;Сараа, Санхүү&#10;Тэмүүлэн"></textarea>
       <button class="btn ghost block" id="bulkBtn" style="margin-top:8px">Нэмэх</button>
     </div>
@@ -935,11 +958,16 @@ async function pageAdmin(gid, key, flag) {
       </div><button class="btn ghost sm" id="exAdd" style="margin-top:8px">+ Хориглолт нэмэх</button>` : '<p class="small">2-оос дээш хүн нэгдсэний дараа тохируулна.</p>'}
       ${g.exclusions.length ? `<ul class="list" style="margin-top:8px">${g.exclusions.map((e, i) => `<li><span class="grow">${esc(nameOf(e[0]))} ↔ ${esc(nameOf(e[1]))}</span><button class="x" data-exrm="${i}">✕</button></li>`).join('')}</ul>` : ''}
       <label class="chk"><input type="checkbox" id="sameDept" ${g.sameDeptBlocked ? 'checked' : ''}> Нэг хэлтсийнхэн бие биеэ сугалахгүй</label>
+      <label class="chk"><input type="checkbox" id="crossG" ${g.crossGender ? 'checked' : ''}> 👫 Эсрэг хүйсээ сугална (эрэгтэй нь эмэгтэйд, эмэгтэй нь эрэгтэйд)</label>
     </div>
 
     <div class="card" style="text-align:center">
       <h2>🎲 Сугалаа татах</h2>
       <p class="small muted">Хүн бүр зөвхөн өөрийн хүнийг харна. Та ч гэсэн хэн хэнийг сугалсныг харахгүй. Сугалааны дараа шинэ хүн нэмэх боломжгүй.</p>
+      ${g.crossGender ? (() => { const nm = ps.filter(p => p.gender === 'm').length, nf = ps.filter(p => p.gender === 'f').length, nn = ps.length - nm - nf;
+        return `<div class="note small" style="text-align:left;margin:8px 0">👫 Эсрэг хүйсийн сугалаа: 👨 <b>${nm}</b> эрэгтэй · 👩 <b>${nf}</b> эмэгтэй${nn ? ` · <b style="color:var(--red)">${nn} хүний хүйс тодорхойгүй</b>, дээрх жагсаалтаас сонгоно уу` : ''}
+          ${!nn && nm !== nf && nm && nf ? `<br>Тоо тэнцүү биш тул ${Math.abs(nm - nf)} ${nm > nf ? 'эрэгтэй эрэгтэйд' : 'эмэгтэй эмэгтэйд'} бэлэг өгнө. Бусад нь бүгд эсрэг хүйсээ сугална.` : ''}
+          ${!nn && nm === nf && nm ? '<br>Тоо тэнцүү ✓ Хүн бүр эсрэг хүйсээ сугална.' : ''}</div>`; })() : ''}
       <div class="err" id="derr"></div>
       <button class="btn block" id="drawBtn" ${ps.length < 3 ? 'disabled' : ''}>${ps.length < 3 ? 'Дор хаяж 3 хүн хэрэгтэй' : `${ps.length} хүнээр сугалаа татах 🎅`}</button>
     </div>` : `
@@ -997,6 +1025,8 @@ async function pageAdmin(gid, key, flag) {
       });
       app.querySelectorAll('[data-exrm]').forEach(b => b.onclick = () => load('settings', { exclusions: g.exclusions.filter((_, i) => i !== +b.dataset.exrm) }));
       $('#sameDept').onchange = e => load('settings', { sameDeptBlocked: e.target.checked });
+      $('#crossG').onchange = e => load('settings', { crossGender: e.target.checked });
+      app.querySelectorAll('[data-gp]').forEach(b => b.onclick = () => load('setGender', { pid: b.dataset.gp, gender: b.dataset.g }).catch(e => toast(e.message)));
       $('#drawBtn').onclick = async () => {
         $('#drawBtn').disabled = true; $('#derr').textContent = '';
         try { await load('draw'); confetti(); toast('Сугалаа татагдлаа 🎉'); } catch (e) { $('#derr').textContent = e.message; $('#drawBtn').disabled = false; }
