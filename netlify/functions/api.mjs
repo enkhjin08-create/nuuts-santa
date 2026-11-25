@@ -34,15 +34,21 @@ async function hashPin(gid, pin) {
 }
 const cleanPin = (p) => { const d = String(p ?? "").replace(/\D/g, ""); return d.length >= 4 && d.length <= 8 ? d : null; };
 /* Буруу PIN-ийг хязгаарлах: нэг бүлэгт цагт 10 удаа */
-async function checkLock(s, m) {
-  const f = m.fails || { n: 0, at: 0 };
-  if (Date.now() - f.at > 3600e3) { m.fails = { n: 0, at: Date.now() }; return true; }
-  return f.n < 10;
+/* Буруу оролдлогын хязгаар: хүн тус бүрээр (нэрээр) тусад нь тоолно, бүлгийн meta-д бичихгүй.
+   Өмнө нь бүлэг даяар нэг тоолуур meta дотор байсан тул 10 хүн буруу оролдоход бүх хүн түгжигдэж,
+   бас хуучин meta-г буцааж бичээд админы тохиргоог (жишээ нь эсрэг хүйс) дарж болдог байсан. */
+const lockKey = (gid, who) => `g/${gid}/fails/${encodeURIComponent(who || "-").slice(0, 120)}`;
+async function checkLock(s, gid, who) {
+  const f = await s.get(lockKey(gid, who), { type: "json" }).catch(() => null);
+  return !f || Date.now() - f.at > 3600e3 || f.n < 10;
 }
-async function addFail(s, m) {
-  m.fails = m.fails && Date.now() - m.fails.at <= 3600e3 ? { n: m.fails.n + 1, at: m.fails.at } : { n: 1, at: Date.now() };
-  await s.setJSON(`g/${m.id}/meta`, m);
+async function addFail(s, gid, who) {
+  const k = lockKey(gid, who);
+  const f = await s.get(k, { type: "json" }).catch(() => null);
+  await s.setJSON(k, f && Date.now() - f.at <= 3600e3 ? { n: f.n + 1, at: f.at } : { n: 1, at: Date.now() });
 }
+/* Нэрийг харьцуулахдаа том жижиг үсэг, зай, цэг, таслал, зураасыг үл тооцно: "Намуунцэцэг.Т" = "намуунцэцэг т" */
+const normName = (x) => String(x || "").toLowerCase().replace(/[\s.,·'"`’\-_]+/g, "");
 const clean = (s, max = 200) => String(s ?? "").replace(/[<>]/g, "").trim().slice(0, max);
 
 /* Олон blob зэрэг уншихад "fetch failed" гардаг тул зэрэг уншилтыг хязгаарлаж, алдаа гарвал дахин оролдоно */
@@ -360,17 +366,26 @@ export default async (req) => {
       case "recoverMe": {
         const m = await getMeta(s, gid);
         if (!m) return fail("Ийм кодтой бүлэг олдсонгүй", 404);
-        if (!(await checkLock(s, m))) return fail("Хэт олон удаа буруу оролдлоо. 1 цагийн дараа дахин оролдоно уу.", 429);
+        const who = b.action === "recoverAdmin" ? "__admin" : normName(b.name);
+        if (!(await checkLock(s, gid, who))) return fail("Хэт олон удаа буруу оролдлоо. 1 цагийн дараа дахин оролдоно уу.", 429);
         const pin = cleanPin(b.pin);
         const h = pin ? await hashPin(gid, pin) : "-";
         if (b.action === "recoverAdmin") {
           if (!m.adminPinHash) return fail("Энэ бүлэгт PIN тохируулаагүй байна");
-          if (h !== m.adminPinHash) { await addFail(s, m); return fail("PIN буруу байна"); }
+          if (h !== m.adminPinHash) { await addFail(s, gid, who); return fail("PIN буруу байна"); }
           return json({ adminKey: m.adminKey, name: m.name });
         }
-        const nm = clean(b.name, 40).toLowerCase();
-        const p = (await listParticipants(s, gid)).find((x) => x.name.toLowerCase() === nm);
-        if (!p || !p.pinHash || p.pinHash !== h) { await addFail(s, m); return fail("Нэр эсвэл PIN буруу байна. Зохион байгуулагч таныг нэмсэн бол линкээ түүнээс аваарай."); }
+        if (!who) return fail("Нэрээ бичнэ үү");
+        const ps = await listParticipants(s, gid);
+        // Нэр яг таарвал тэр, үгүй бол эхлэл нь таарах хүмүүсээс PIN нь таарсныг нь авна ("Намуунцэцэг" ↔ "Намуунцэцэг.Т")
+        let cands = ps.filter((x) => normName(x.name) === who);
+        if (!cands.length && who.length >= 3) cands = ps.filter((x) => { const n = normName(x.name); return n.startsWith(who) || who.startsWith(n); });
+        const p = cands.find((x) => x.pinHash && x.pinHash === h);
+        if (!p) {
+          await addFail(s, gid, who);
+          if (cands.length && cands.every((x) => !x.pinHash)) return fail("Таныг зохион байгуулагч нэмсэн тул PIN байхгүй. Хувийн линкээ зохион байгуулагчаасаа аваарай.");
+          return fail(cands.length ? "PIN буруу байна." : "Ийм нэртэй оролцогч олдсонгүй. Нэгдэхдээ бичсэн нэрээ яг бичнэ үү.");
+        }
         return json({ token: p.token, name: m.name });
       }
 
@@ -483,7 +498,9 @@ export default async (req) => {
         const today = isDate(b.today) ? b.today : null;
         // Админ хэн хэнийг сугалсныг ХАРАХГҮЙ — зөвхөн линк, харсан эсэх
         return json({
-          group: { ...publicGroup(m, ps.length, []), sameDeptBlocked: m.sameDeptBlocked, exclusions: m.exclusions },
+          group: { ...publicGroup(m, ps.length, []), sameDeptBlocked: m.sameDeptBlocked, exclusions: m.exclusions,
+            genderStats: m.drawnAt ? (() => { const by = Object.fromEntries(ps.map((p) => [p.id, p.gender || ""])); let cross = 0, same = 0, unknown = 0;
+              ps.forEach((p) => { const a = p.gender, r = by[p.assignedTo]; if (!a || !r) unknown++; else if (a === r) same++; else cross++; }); return { cross, same, unknown }; })() : null },
           participants: ps.map((p) => ({
             id: p.id, name: p.name, dept: p.dept, gender: p.gender || "",
             // Өөрөө нэгдсэн хүний линкийг админд харуулахгүй (нууцлал). Админ нэмсэн хүний линкийг тарааж өгөх ёстой тул харуулна.

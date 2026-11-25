@@ -1025,6 +1025,8 @@ async function pageAdmin(gid, key, flag) {
       </div>` : ''}
       <h2>🎉 Сугалаа татагдлаа</h2>
       <p class="small">Хүн бүр хувийн линкээрээ орж хэнд бэлэг өгөхөө харна. Хараагүй хүмүүст сануулаарай.</p>
+      ${g.genderStats && (g.genderStats.cross || g.genderStats.same) ? `<p class="small note" style="margin:8px 0">👫 ${g.crossGender ? 'Эсрэг хүйсийн сугалаа' : 'Хүйсээр'}: <b>${g.genderStats.cross}</b> хүн эсрэг хүйсээ, <b>${g.genderStats.same}</b> хүн ижил хүйсээ сугалсан${g.genderStats.unknown ? `, ${g.genderStats.unknown} хүний хүйс тодорхойгүй` : ''}.
+        ${!g.crossGender && g.genderStats.same ? '<br>Эсрэг хүйсийн тохиргоо асаагүй үед татагдсан байна. Эсрэг хүйсээр дахин татах бол сугалааг цуцалж, тохиргоог асаагаад дахин татна уу.' : ''}</p>` : ''}
       <button class="btn ghost sm" id="undraw">↩︎ Сугалааг цуцалж дахин татах</button>
       <div id="undrawConfirm" class="hide note" style="margin-top:10px">Сугалаа болон бүх нууц мессеж устна. Итгэлтэй байна уу?
         <div class="row" style="margin-top:8px"><button class="btn sm" id="undrawYes">Тийм, цуцлах</button><button class="btn sm ghost" id="undrawNo">Болих</button></div></div>
