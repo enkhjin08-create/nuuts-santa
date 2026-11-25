@@ -148,6 +148,18 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .snow i{position:absolute;top:-10px;color:#fff;text-shadow:0 0 2px #d9c8b4;animation:fall linear infinite;font-style:normal}
 @keyframes fall{to{transform:translateY(105vh)}}
 .wrap{position:relative;z-index:1}
+/* Сурталчилгаа: дээд мөр + карт баннер (zuvhuntuund.com руу) */
+.promobar{display:flex;align-items:center;gap:8px;margin:-6px 0 14px;padding:9px 12px 9px 14px;border-radius:14px;background:linear-gradient(90deg,var(--green),#3c8462);color:#fff;text-decoration:none;font:700 14px Nunito,system-ui,sans-serif;box-shadow:var(--shadow)}
+.promobar .t{flex:1;line-height:1.3}.promobar .t small{display:block;font-weight:600;opacity:.85;font-size:12px}
+.promobar .go{background:#fff;color:var(--green);border-radius:999px;padding:5px 11px;font-size:13px;white-space:nowrap}
+.promobar .x{background:none;border:none;color:#fff;opacity:.7;font-size:16px;cursor:pointer;padding:2px 4px}
+.promo{display:block;position:relative;overflow:hidden;text-decoration:none;color:#fff;border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--shadow);
+  background:radial-gradient(circle at 85% 20%,rgba(255,255,255,.18),transparent 40%),linear-gradient(135deg,var(--red),var(--red-d))}
+.promo .tag{display:inline-block;background:rgba(255,255,255,.18);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;letter-spacing:.3px}
+.promo h3{color:#fff;margin:10px 0 4px;font-size:21px}.promo p{margin:0;opacity:.92;font-size:14px}
+.promo .thumbs{display:flex;gap:8px;margin:14px 0}.promo .thumbs:empty{display:none}.promo .cta{margin-top:14px}.promo .thumbs img{width:33%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:rgba(255,255,255,.15);border:2px solid rgba(255,255,255,.35)}
+.promo .cta{display:inline-flex;align-items:center;gap:6px;background:#fff;color:var(--red);border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px}
+.promo .deco{position:absolute;right:-6px;top:-8px;font-size:64px;opacity:.25;transform:rotate(12deg)}
 footer{text-align:center;color:var(--muted);font-size:13px;margin-top:30px}
 .qr{display:flex;justify-content:center;padding:10px;background:#fff;border-radius:12px;width:max-content;margin:10px auto}
 .hide{display:none!important}
@@ -250,6 +262,10 @@ button{font-family:Nunito,system-ui,sans-serif}
     <a class="logo" href="#/">Нууц Санта <span>🎅</span></a>
     <a class="btn ghost sm" href="#/mine" id="mineLink">Миний бүлгүүд</a>
   </header>
+  <a class="promobar hide" id="promoBar" target="_blank" rel="noopener" data-brand="Зөвхөн түүнд" data-gift="topbar"
+     href="https://zuvhuntuund.com/?utm_source=santa&utm_medium=banner&utm_campaign=topbar">
+    <span>🎁</span><span class="t">Сантагийн бэлгээ эндээс аваарай<small>Зөвхөн түүнд · хүргэлттэй</small></span>
+    <span class="go">Дэлгүүр →</span><button class="x" id="promoX" aria-label="Хаах">✕</button></a>
   <main id="app"></main>
   <footer>Нууц Санта · Үнэгүй · Бэлгийн санааг <b>Зөвхөн түүнд</b>, <b>Meowie</b>, <b>CuteCups</b> санал болгож байна</footer>
 </div>
@@ -334,6 +350,24 @@ async function gifts() {
   }
   return GIFTS;
 }
+/* zuvhuntuund.com руу үсэрдэг карт баннер. Зурагнуудыг каталогоос санамсаргүй сонгоно. */
+const PROMO_URL = (c) => `https://zuvhuntuund.com/?utm_source=santa&utm_medium=banner&utm_campaign=${c}`;
+function promoCard(campaign) {
+  return `<a class="promo" href="${PROMO_URL(campaign)}" target="_blank" rel="noopener" data-brand="Зөвхөн түүнд" data-gift="banner-${campaign}">
+    <span class="deco">🎁</span><span class="tag">ЗӨВХӨН ТҮҮНД · ШИНЭ ЖИЛ</span>
+    <h3>Сантагийн бэлгийг нэг дороос</h3>
+    <p>Баглаа цэцэг, бэлгийн хайрцаг, мууртай аяга… Улаанбаатар даяар хүргэнэ.</p>
+    <div class="thumbs" data-promo-thumbs></div>
+    <span class="cta">zuvhuntuund.com үзэх →</span></a>`;
+}
+async function fillPromo() {
+  const boxes = document.querySelectorAll('[data-promo-thumbs]');
+  if (!boxes.length) return;
+  try {
+    const list = (await gifts()).filter(g => g.img && g.brand !== 'Meowie');
+    boxes.forEach(b => { b.innerHTML = shuffle(list).slice(0, 3).map(g => `<img loading="lazy" src="${esc(g.img)}" alt="" onerror="const p=this.parentNode;this.remove();if(p&&!p.children.length)p.remove()">`).join(''); });
+  } catch { boxes.forEach(b => b.remove()); }
+}
 const brandCls = b => b === 'Meowie' ? 'meowie' : b === 'CuteCups' ? 'cc' : 'zt';
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function giftCard(g, opts = {}) {
@@ -379,10 +413,16 @@ function track(action, body) {
   try { fetch('/api', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...body }) }).catch(() => {}); } catch {}
 }
 document.addEventListener('click', e => { const a = e.target.closest('a[data-brand]'); if (a) track('click', { brand: a.dataset.brand, gift: a.dataset.gift || '' }); });
+document.addEventListener('click', e => {
+  if (e.target.id === 'promoX') { e.preventDefault(); e.stopPropagation(); $('#promoBar').classList.add('hide'); try { sessionStorage.setItem('ns_pbx', 1); } catch {} }
+}, true);
 function router() {
   const [r, ...args] = location.hash.replace(/^#\/?/, '').split('/');
   (routes[r] || pageHome)(...args.map(decodeURIComponent));
   window.scrollTo(0, 0);
+  let pbx = false; try { pbx = !!sessionStorage.getItem('ns_pbx'); } catch {}
+  $('#promoBar').classList.toggle('hide', r === 'owner' || r === 'admin' || pbx);
+  setTimeout(fillPromo, 300);
   if (r !== 'owner') {
     const isNew = !LS.get('ns_v', false); if (isNew) LS.set('ns_v', true);
     track('hit', { kind: KIND[r] || 'home', isNew });
@@ -509,6 +549,7 @@ function pageHome() {
     <button class="btn block" id="create">Бүлэг үүсгэх 🎄</button>
   </div>
   <p style="text-align:center"><a href="#/recover">🔑 Линкээ алдсан уу? Сэргээх</a></p>
+  ${promoCard('home')}
   <div class="card green">
     <h3>🎁 Төсөвтөө тохирсон бэлэг олоход тусална</h3>
     <p class="small">Таны Санта хүслийн жагсаалтыг чинь харна. Бэлгийн санаа хэрэгтэй бол <b>Зөвхөн түүнд</b>, <b>Meowie</b>, <b>CuteCups</b>-ийн бүтээгдэхүүнээс санал болгоно. Заавал тэндээс авах шаардлагагүй.</p>
@@ -624,6 +665,7 @@ async function pageJoin(gid) {
     <button class="btn block" id="join">Нэгдэх 🎁</button>
   </div>`}
   <p style="text-align:center"><a href="#/recover/${gid}">🔑 Аль хэдийн нэгдсэн, линкээ алдсан уу?</a></p>
+  ${promoCard('join')}
   ${g.names.length ? `<div class="card"><h3>Нэгдсэн хүмүүс</h3><div class="names">${g.names.map(n => `<span>${esc(n)}</span>`).join('')}</div></div>` : ''}`;
   if (g.drawn) return;
   const ed = wishEditor($('#wishEd'), {}, g.budget);
@@ -792,6 +834,7 @@ async function pageMe(gid, token, flag) {
       <h2>🎁 ${esc(recipient?.name)}-ийн хүсэл</h2>
       ${wishView(recipient?.wish)}
     </div>
+    ${promoCard('me')}
     <div class="card">
       <h2>🤫 Нэрээ нууцлан бичих</h2>
       <p class="small muted">${esc(recipient?.name)} таныг хэн болохыг мэдэхгүй. Асуулт асуух эсвэл сэжүүр өгч болно.</p>
