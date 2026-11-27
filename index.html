@@ -283,8 +283,16 @@ const gid = (u) => { let h = 5381; for (const c of String(u || '')) h = ((h * 33
 /* zuvhuntuund.com-ийн хуучин /products/{дэлгүүр}/{id} холбоосыг шинэ product.html?id= руу */
 const fixUrl = (u) => String(u || '').replace(/^https?:\/\/(www\.)?zuvhuntuund\.com\/products\/\d+\/(\d+).*$/, 'https://zuvhuntuund.com/product.html?id=$2');
 const fmt = (n) => Number(n || 0).toLocaleString('en-US').replace(/,/g, "'") + '₮';
-const ORIGIN = location.origin + location.pathname;
-const link = (h) => ORIGIN + '#' + h;
+/* Хуваалцах линкийг "#"-гүй богино замаар үүсгэнэ: /m/<бүлэг>/<токен>, /g/<бүлэг>, /a/<бүлэг>/<түлхүүр>.
+   Messenger, Instagram, Facebook-ийн доторх хөтөч линкийн "#..." хэсгийг хасдаг тул хуучин
+   …/#/me/… линк нүүр хуудас руу ордог байсан. Хуучин "#" линк ч хэвээр ажиллана. */
+const ORIGIN = location.origin;
+const SHORT = { me: 'm', g: 'g', admin: 'a' }, LONG = { m: 'me', g: 'g', a: 'admin' };
+const link = (h) => { const [, r, ...rest] = h.split('/'); return SHORT[r] ? `${ORIGIN}/${SHORT[r]}/${rest.join('/')}` : `${ORIGIN}/#${h}`; };
+(function pathToHash() {
+  const m = location.pathname.match(/^\/(m|g|a)\/([a-z0-9]{4,20})(?:\/([a-z0-9]{6,40}))?(?:\/(\w+))?\/?$/);
+  if (m) history.replaceState(null, '', `/#/${LONG[m[1]]}/${m[2]}${m[3] ? '/' + m[3] : ''}${m[4] ? '/' + m[4] : ''}`);
+})();
 
 async function api(action, body = {}) {
   const r = await fetch('/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...body }) });
@@ -342,7 +350,7 @@ let GIFTS = null;
 async function gifts() {
   if (!GIFTS) {
     let local = [];
-    try { local = await (await fetch('gifts.json')).json(); } catch {}
+    try { local = await (await fetch('/gifts.json')).json(); } catch {}
     // Зөвхөн түүнд, CuteCups — zuvhuntuund.com-оос шууд (нуусан, дууссан бараа орохгүй); Meowie — gifts.json-оос
     let live = null;
     try { live = (await api('gifts')).items; } catch {}
@@ -475,7 +483,7 @@ function pageHome() {
         <div class="mbtn press">Бүлэг үүсгэх 🎄</div>
         <div class="okbadge">✓ Бүлэг бэлэн!</div></div>
       <div class="scene" data-s="1"><div class="ttl">Линкээ хуваалц</div>
-        <div class="linkcard">santa.zuvhuntuund.com/#/g/k7m2</div>
+        <div class="linkcard">santa.zuvhuntuund.com/g/k7m2</div>
         <span class="fly f1">💌</span><span class="fly f2">💌</span><span class="fly f3">💌</span>
         <div class="chatrow"><div class="av got g1">👩</div><div class="av got g2">🧑</div><div class="av got g3">👧</div></div>
         <p class="small muted" style="text-align:center;margin-top:14px;font-size:11px">Messenger, Viber, групп чатад</p></div>
@@ -616,7 +624,7 @@ function pageRecover(gid = '') {
     <div class="seg" id="rrole"><button data-r="me" class="on">🎁 Оролцогч</button><button data-r="admin">👑 Зохион байгуулагч</button></div>
     <label>Бүлгийн код</label>
     <input id="rgid" value="${esc(gid)}" placeholder="Код эсвэл урилгын линкээ буулгана уу" maxlength="300" autocapitalize="off">
-    <p class="small muted" style="margin-top:6px">Жишээ нь урилгын линк <i>…/#/g/<b>ab12cd</b></i> бол код нь <b>ab12cd</b>.</p>
+    <p class="small muted" style="margin-top:6px">Жишээ нь урилгын линк <i>…/g/<b>ab12cd</b></i> бол код нь <b>ab12cd</b>.</p>
     <div id="rnameBox"><label>Таны нэр</label><input id="rname" maxlength="40" placeholder="Нэгдэхдээ бичсэн нэр"></div>
     <label>PIN</label><input id="rpin" type="password" inputmode="numeric" maxlength="8">
     <div class="err" id="err"></div>

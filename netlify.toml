@@ -4,3 +4,17 @@
 
 [functions]
   node_bundler = "esbuild"
+
+# Хуваалцах богино линкүүд (#-гүй): /m/..., /g/..., /a/... бүгд нэг хуудсыг нээнэ
+[[redirects]]
+  from = "/m/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/g/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/a/*"
+  to = "/index.html"
+  status = 200
