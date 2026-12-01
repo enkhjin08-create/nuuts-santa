@@ -761,7 +761,10 @@ async function pageMe(gid, token, flag) {
   const tk = todayKey();
   const tIdx = g.days?.indexOf(tk) ?? -1;
   const inPeriod = tIdx >= 0;
-  remember({ gid, role: 'me', key: token, name: g.name });
+  // Зохион байгуулагч бусдын линкийг шалгаж нээхэд "миний хуудас"-ыг дарж бичихгүй
+  { const mine = LS.get('ns_groups', []); const isAdminHere = mine.some(x => x.gid === gid && x.role === 'admin');
+    const myOld = mine.find(x => x.gid === gid && x.role === 'me');
+    if (!(isAdminHere && myOld && myOld.key !== token)) remember({ gid, role: 'me', key: token, name: g.name }); }
   const myLink = link(`/me/${gid}/${token}`);
   const revealedKey = `ns_rev_${gid}_${token}`;
   const revealed = LS.get(revealedKey, false);
@@ -941,7 +944,10 @@ async function pageAdmin(gid, key, flag) {
     const g = d.group, ps = d.participants;
     const joinLink = link(`/g/${gid}`);
     const adminLink = link(`/admin/${gid}/${key}`);
-    const myMember = LS.get('ns_groups', []).find(x => x.gid === gid && x.role === 'me');
+    // "Миний хуудас": серверийн мэдэх зохион байгуулагчийн токеныг ашиглана. Өмнө нь энэ төхөөрөмж дээр
+    // хамгийн сүүлд нээсэн оролцогчийн линкийг санадаг байсан тул бусдын линкийг шалгаж нээхэд солигддог байв.
+    if (d.organizerToken) remember({ gid, role: 'me', key: d.organizerToken, name: g.name });
+    const myMember = d.organizerToken ? { key: d.organizerToken } : LS.get('ns_groups', []).find(x => x.gid === gid && x.role === 'me');
     const nameOf = id => ps.find(p => p.id === id)?.name || '?';
     const seenCount = ps.filter(p => p.seen).length;
     const tk = todayKey(), tIdx = (g.days || []).indexOf(tk);

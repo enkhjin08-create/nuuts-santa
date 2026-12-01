@@ -266,6 +266,8 @@ export default async (req) => {
         if (b.joinAsMember && clean(b.organizerName, 40)) {
           if (meta.crossGender && !cleanGender(b.organizerGender)) return fail("Хүйсээ сонгоно уу");
           me = await newParticipant(s, meta.id, { name: b.organizerName, dept: b.organizerDept, gender: b.organizerGender, pin: adminPin });
+          meta.organizerPid = me.id;   // зохион байгуулагч өөрөө аль оролцогч болохыг хадгална
+          await s.setJSON(`g/${meta.id}/meta`, meta);
         }
         return json({ gid: meta.id, adminKey: meta.adminKey, token: me?.token || null });
       }
@@ -498,6 +500,10 @@ export default async (req) => {
         const today = isDate(b.today) ? b.today : null;
         // Админ хэн хэнийг сугалсныг ХАРАХГҮЙ — зөвхөн линк, харсан эсэх
         return json({
+          // Зохион байгуулагчийн өөрийн хувийн хуудас. Хуучин бүлэгт organizerPid байхгүй тул бүлэг үүсэх үед
+          // (3 сек дотор) өөрөө нэгдсэн хүнийг зохион байгуулагч гэж үзнэ.
+          organizerToken: (ps.find((p) => p.id === m.organizerPid)
+            || ps.find((p) => !m.organizerPid && !p.byAdmin && Math.abs((p.joinedAt || 0) - (m.createdAt || 0)) < 3e3))?.token || null,
           group: { ...publicGroup(m, ps.length, []), sameDeptBlocked: m.sameDeptBlocked, exclusions: m.exclusions,
             genderStats: m.drawnAt ? (() => { const by = Object.fromEntries(ps.map((p) => [p.id, p.gender || ""])); let cross = 0, same = 0, unknown = 0;
               ps.forEach((p) => { const a = p.gender, r = by[p.assignedTo]; if (!a || !r) unknown++; else if (a === r) same++; else cross++; }); return { cross, same, unknown }; })() : null },
