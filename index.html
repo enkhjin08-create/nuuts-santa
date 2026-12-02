@@ -1039,6 +1039,9 @@ async function pageAdmin(gid, key, flag) {
       </div>` : ''}
       <h2>🎉 Сугалаа татагдлаа</h2>
       <p class="small">Хүн бүр хувийн линкээрээ орж хэнд бэлэг өгөхөө харна. Хараагүй хүмүүст сануулаарай.</p>
+      ${g.integrity ? (g.integrity.ok
+        ? `<p class="small note" style="margin:8px 0;background:var(--green-l);color:var(--green)">✅ <b>Сугалааг шалгасан:</b> ${g.integrity.total} хүн бүр яг 1 хүнд бэлэг өгч, яг 1 хүнээс бэлэг авна. Сугалагдаагүй үлдсэн, давхардсан, өөрийгөө сугалсан хүн байхгүй.</p>`
+        : `<p class="small note" style="margin:8px 0;color:var(--red)">⚠️ Сугалаанд асуудал байна: ${[g.integrity.noTarget && `${g.integrity.noTarget} хүнд сугалаа оноогоогүй`, g.integrity.noSanta && `${g.integrity.noSanta} хүнд Санта байхгүй`, g.integrity.dup && `${g.integrity.dup} хүн давхар сугалагдсан`, g.integrity.self && `${g.integrity.self} хүн өөрийгөө сугалсан`].filter(Boolean).join(', ')}. Сугалааг цуцалж дахин татна уу.</p>`) : ''}
       ${g.genderStats && (g.genderStats.cross || g.genderStats.same) ? `<p class="small note" style="margin:8px 0">👫 ${g.crossGender ? 'Эсрэг хүйсийн сугалаа' : 'Хүйсээр'}: <b>${g.genderStats.cross}</b> хүн эсрэг хүйсээ, <b>${g.genderStats.same}</b> хүн ижил хүйсээ сугалсан${g.genderStats.unknown ? `, ${g.genderStats.unknown} хүний хүйс тодорхойгүй` : ''}.
         ${!g.crossGender && g.genderStats.same ? '<br>Эсрэг хүйсийн тохиргоо асаагүй үед татагдсан байна. Эсрэг хүйсээр дахин татах бол сугалааг цуцалж, тохиргоог асаагаад дахин татна уу.' : ''}</p>` : ''}
       <button class="btn ghost sm" id="undraw">↩︎ Сугалааг цуцалж дахин татах</button>

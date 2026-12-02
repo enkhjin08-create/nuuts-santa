@@ -505,6 +505,12 @@ export default async (req) => {
           organizerToken: (ps.find((p) => p.id === m.organizerPid)
             || ps.find((p) => !m.organizerPid && !p.byAdmin && Math.abs((p.joinedAt || 0) - (m.createdAt || 0)) < 3e3))?.token || null,
           group: { ...publicGroup(m, ps.length, []), sameDeptBlocked: m.sameDeptBlocked, exclusions: m.exclusions,
+            // Сугалааны бүрэн бүтэн байдлын шалгалт (хэн хэнийг сугалсныг ил гаргахгүй):
+            // хүн бүр яг 1 хүнд өгч, яг 1 хүнээс авах ёстой, өөрийгөө сугалаагүй байх ёстой.
+            integrity: m.drawnAt ? (() => { const ids = new Set(ps.map((p) => p.id)), recv = {};
+              let noTarget = 0, self = 0; ps.forEach((p) => { if (!p.assignedTo || !ids.has(p.assignedTo)) noTarget++; else { if (p.assignedTo === p.id) self++; recv[p.assignedTo] = (recv[p.assignedTo] || 0) + 1; } });
+              const noSanta = ps.filter((p) => !recv[p.id]).length, dup = Object.values(recv).filter((n) => n > 1).length;
+              return { total: ps.length, noTarget, noSanta, dup, self, ok: !noTarget && !noSanta && !dup && !self }; })() : null,
             genderStats: m.drawnAt ? (() => { const by = Object.fromEntries(ps.map((p) => [p.id, p.gender || ""])); let cross = 0, same = 0, unknown = 0;
               ps.forEach((p) => { const a = p.gender, r = by[p.assignedTo]; if (!a || !r) unknown++; else if (a === r) same++; else cross++; }); return { cross, same, unknown }; })() : null },
           participants: ps.map((p) => ({
